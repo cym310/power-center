@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>电源控制中心 · 更新</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #12141a; color: #eceef4;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    padding: 24px; line-height: 1.5;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 6px; }
+  .sub { color: #949aa8; font-size: 13px; margin-bottom: 20px; }
+  .card {
+    background: #242731; border: 1px solid #363a47; border-radius: 12px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; }
+  .row .k { color: #949aa8; }
+  .badge { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .ok { background: rgba(64,200,172,.16); color: #40c8ac; }
+  .new { background: rgba(255,94,76,.16); color: #ff5e4c; }
+  .mut { color: #949aa8; }
+  .asset {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #1e2129; border: 1px solid #363a47; border-radius: 10px;
+    padding: 12px 14px; margin-top: 10px;
+  }
+  .asset .n { font-size: 14px; }
+  .asset .s { color: #949aa8; font-size: 12px; }
+  a.dl {
+    background: #ff5e4c; color: #fff; text-decoration: none;
+    padding: 8px 16px; border-radius: 8px; font-size: 13px; white-space: nowrap;
+  }
+  a.dl:active { background: #e84a3d; }
+  .notes { white-space: pre-wrap; font-size: 13px; color: #c9cfdd; margin-top: 8px; }
+  .err { color: #ff5e4c; font-size: 13px; }
+  .footer { color: #6b7280; font-size: 12px; margin-top: 18px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>电源控制中心</h1>
+  <div class="sub">软件更新 · 版本检测</div>
+
+  <div class="card">
+    <div class="row"><span class="k">当前版本</span><span id="local">--</span></div>
+    <div class="row"><span class="k">最新版本</span><span id="latest">检测中…</span></div>
+    <div class="row"><span class="k">状态</span><span id="status" class="badge mut">检测中…</span></div>
+  </div>
+
+  <div class="card" id="notesCard" style="display:none">
+    <div class="k" style="color:#949aa8;font-size:13px">更新说明</div>
+    <div class="notes" id="notes"></div>
+  </div>
+
+  <div class="card" id="assetCard" style="display:none">
+    <div class="k" style="color:#949aa8;font-size:13px">安装包</div>
+    <div id="assets"></div>
+  </div>
+
+  <div class="footer">下载完成后按提示运行安装包即可完成更新。</div>
+</div>
+
+<script>
+function qs(name) {
+  var m = location.search.match(new RegExp('[?&]' + name + '=([^&]*)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+function numVer(s) {
+  s = (s || '').replace(/^v/i, '');
+  var p = s.split('.'), a = [];
+  for (var i = 0; i < p.length; i++) { var n = parseInt(p[i], 10); a.push(isNaN(n) ? 0 : n); }
+  return a;
+}
+function cmp(a, b) {
+  var x = numVer(a), y = numVer(b), n = Math.max(x.length, y.length);
+  for (var i = 0; i < n; i++) { var xa = x[i] || 0, ya = y[i] || 0; if (xa !== ya) return xa < ya ? -1 : 1; }
+  return 0;
+}
+function esc(t) {
+  return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function fmtSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+var localVer = qs('ver') || '未知';
+document.getElementById('local').innerHTML = esc(localVer);
+
+var xhr = new XMLHttpRequest();
+xhr.open('GET', 'https://api.github.com/repos/cym310/power-center/releases/latest', true);
+xhr.onreadystatechange = function () {
+  if (xhr.readyState !== 4) return;
+  var st = document.getElementById('status');
+  if (xhr.status !== 200) {
+    document.getElementById('latest').innerHTML = '暂无发布';
+    st.className = 'badge mut'; st.innerHTML = '暂无发布版本';
+    return;
+  }
+  var rel;
+  try { rel = JSON.parse(xhr.responseText); } catch (e) {
+    document.getElementById('latest').innerHTML = '解析失败';
+    st.className = 'badge err'; return;
+  }
+  var latest = rel.tag_name || '未知';
+  document.getElementById('latest').innerHTML = esc(latest);
+
+  var isNew = cmp(latest, localVer) > 0;
+  if (isNew) {
+    st.className = 'badge new'; st.innerHTML = '有新版本可更新';
+  } else {
+    st.className = 'badge ok'; st.innerHTML = '已是最新版本';
+  }
+
+  if (rel.body) {
+    document.getElementById('notesCard').style.display = '';
+    document.getElementById('notes').innerHTML = esc(rel.body);
+  }
+
+  var assets = rel.assets || [];
+  if (assets.length > 0) {
+    var html = '';
+    for (var i = 0; i < assets.length; i++) {
+      var a = assets[i];
+      html += '<div class="asset">' +
+        '<div><div class="n">' + esc(a.name) + '</div><div class="s">' + fmtSize(a.size) + '</div></div>' +
+        '<a class="dl" href="' + esc(a.browser_download_url) + '">下载</a></div>';
+    }
+    document.getElementById('assets').innerHTML = html;
+    document.getElementById('assetCard').style.display = '';
+
+    // 检测到新版本：自动下载第一个安装包
+    if (isNew) {
+      var auto = document.createElement('a');
+      auto.href = assets[0].browser_download_url;
+      auto.style.display = 'none';
+      document.body.appendChild(auto);
+      try { auto.click(); } catch (e) {}
+    }
+  } else {
+    document.getElementById('assetCard').style.display = '';
+    document.getElementById('assets').innerHTML = '<div class="mut" style="font-size:13px">该版本暂未上传安装包。</div>';
+  }
+};
+xhr.send();
+</script>
+</body>
+</html>
